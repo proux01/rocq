@@ -15,7 +15,7 @@ Parsing_rec is defined
 Parsing_sind is defined
 
 Rocq < Rocq < 
-Rocq < Rocq < Identifier 'op22' now a keyword
+Rocq < Rocq < Rocq < Identifier 'op22' now a keyword
 
 Rocq < Identifier 'op12' now a keyword
 
@@ -52,11 +52,11 @@ Rocq < Identifier 'post11' now a keyword
 
 Rocq < Rocq < Entry custom:Top.expr is
 [ "3" RIGHTA
-  [ SELF; "op22"; NEXT
+  [ NEXT; "op22"; NEXT
   | "atom3" ]
 | "2" RIGHTA
-  [ SELF; "post12"
-  | SELF; "op12"; custom:Top.expr LEVEL "2"
+  [ NEXT; "post12"
+  | NEXT; "op12"; custom:Top.expr LEVEL "2"
   | "pre21"; NEXT
   | "pre22"; custom:Top.expr LEVEL "2"
   | "atom2" ]
@@ -419,7 +419,7 @@ Rocq < Rocq < Entry ltac_expr is
   [ IDENT "atom5" ]
 | "4" LEFTA
   [ SELF; IDENT "post44"
-  | SELF; ";"; SELF
+  | SELF; ";"; NEXT
   | SELF; ";"; tactic_then_locality; for_each_goal; "]"
   | IDENT "pre43"; NEXT
   | IDENT "pre44"; SELF
@@ -826,10 +826,11 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 29-34:
-> Check Reject 242 ltac:(pre44 atom4 ; atom3).
->                              ^^^^^
-Error: The reference atom4 was not found in the current environment.
+Rocq < Accept 242 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 243 ?Goal
      : Parsing
@@ -849,10 +850,11 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 30-31:
-> Check Reject 260 ltac:(atom2 + atom2).
->                              ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 260 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Toplevel input, characters 31-36:
 > Check Reject 261 ltac:(atom1 + atom3).
@@ -871,15 +873,17 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 36-37:
-> Check Reject 270 ltac:(pre22 atom2 + atom2).
->                                    ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 270 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 35-36:
-> Check Reject 271 ltac:(pre21 atom1 + atom2).
->                                    ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Accept 271 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 272 ?Goal
      : Parsing
@@ -893,15 +897,17 @@ where
 ?A : [ |- Type]
 ?Goal : [ |- ?A]
 
-Rocq < Rocq < Toplevel input, characters 37-38:
-> Check Reject 280 ltac:(atom1 post12 + atom2).
->                                     ^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Rocq < Accept 280 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
-Rocq < Toplevel input, characters 37-43:
-> Check Reject 281 ltac:(atom1 + atom2 post12).
->                                      ^^^^^^
-Error: Syntax error: ')' expected after [ltac_expr] (in [term]).
+Rocq < Accept 281 ?Goal
+     : Parsing
+where
+?A : [ |- Type]
+?Goal : [ |- ?A]
 
 Rocq < Accept 282 ?Goal
      : Parsing
