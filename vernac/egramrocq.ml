@@ -20,15 +20,7 @@ open Procq
 open Globnames
 
 (**********************************************************************)
-(* This determines (depending on the associativity of the current
-   level and on the expected associativity) if a reference to constr_n is
-   a reference to the current level (to be translated into "SELF" on the
-   left border and into "constr LEVEL n" elsewhere), to the level below
-   (to be translated into "NEXT") or to an below wrt associativity (to be
-   translated in camlp5 into "constr" without level) or to another level
-   (to be translated into "constr LEVEL n")
-
-   The boolean is true if the entry was existing _and_ empty;
+(* The boolean is true if the entry was existing _and_ empty;
    cf use in find_positions_gen *)
 
 let constr_level = string_of_int
@@ -197,14 +189,13 @@ let find_position accu custom forpat assoc level =
 (**********************************************************************)
 (* Binding constr entry keys to entries                               *)
 
-(** [adjust_level assoc fromlev prod] where [assoc] and [fromlev] are the name
-   and associativity of the level where to add the rule; the meaning of
-   the result is
+(** [adjust_level fromlev prod] where [fromlev] is the name of the level
+   where to add the rule; the meaning of the result is
 
      DefaultLevel = entry name
      NextLevel = NEXT
      NumLevel n = constr LEVEL n *)
-let adjust_level custom assoc {notation_entry = custom'; notation_level = fromlev} p =
+let adjust_level custom {notation_entry = custom'; notation_level = fromlev} p =
   let open Gramlib.Gramext in match p with
 (* If a level in a different grammar, no other choice than denoting it by absolute level *)
   | (NumLevel n,_) when not (notation_entry_eq custom custom') -> NumLevel n
@@ -223,7 +214,7 @@ let adjust_level custom assoc {notation_entry = custom'; notation_level = fromle
   | (NumLevel n,BorderProd (Right,Some RightA)) -> NumLevel n
   | (DefaultLevel,BorderProd (Right,Some RightA)) -> NumLevel fromlev
 (* Compute production name on the left side *)
-  (* If the expected assoc is the current one, set to SELF *)
+  (* For LeftA, set to SELF *)
   | ((NumLevel _ | DefaultLevel),BorderProd (Left,Some LeftA)) ->
       DefaultLevel
   (* Otherwise, force the level, n or n-1, according to expected assoc *)
@@ -333,7 +324,7 @@ let is_binder_level custom {notation_entry = custom'; notation_level = fromlev} 
 type ('s, 'a) mayrec_symbol =
 | MayRec : ('s, _, 'a) Symbol.t -> ('s, 'a) mayrec_symbol
 
-let symbol_of_target : type s. _ -> _ -> _ -> _ -> s target -> (s, s) mayrec_symbol = fun custom p assoc from forpat ->
+let symbol_of_target : type s. _ -> _ -> _ -> s target -> (s, s) mayrec_symbol = fun custom p from forpat ->
   if is_binder_level custom from p
   then
     (* Prevent self *)
@@ -341,30 +332,30 @@ let symbol_of_target : type s. _ -> _ -> _ -> _ -> s target -> (s, s) mayrec_sym
   else if is_self custom from p then MayRec Procq.Symbol.self
   else
     let g = target_entry custom forpat in
-    let lev = adjust_level custom assoc from p in
+    let lev = adjust_level custom from p in
     begin match lev with
     | DefaultLevel -> MayRec (Procq.Symbol.nterm g)
     | NextLevel -> MayRec Procq.Symbol.next
     | NumLevel lev -> MayRec (Procq.Symbol.nterml g (string_of_int lev))
     end
 
-let rec symbol_of_entry : type s r. _ -> _ -> (s, r) entry -> (s, r) mayrec_symbol = fun assoc from typ -> match typ with
-| TTConstr (s, p, forpat) -> symbol_of_target s p assoc from forpat
+let rec symbol_of_entry : type s r. _ -> (s, r) entry -> (s, r) mayrec_symbol = fun from typ -> match typ with
+| TTConstr (s, p, forpat) -> symbol_of_target s p from forpat
 | TTConstrList (s, typ', [], forpat) ->
-  let MayRec s = symbol_of_target s typ' assoc from forpat in
+  let MayRec s = symbol_of_target s typ' from forpat in
   MayRec (Procq.Symbol.list1 s)
 | TTConstrList (s, typ', tkl, forpat) ->
-  let MayRec s = symbol_of_target s typ' assoc from forpat in
+  let MayRec s = symbol_of_target s typ' from forpat in
   MayRec (Procq.Symbol.list1sep s (Procq.Symbol.tokens tkl))
 | TTPattern p -> MayRec (Procq.Symbol.nterml Constr.pattern (string_of_int p))
 | TTOpenBinderList -> MayRec (Procq.Symbol.nterm Constr.open_binders)
 | TTClosedBinderListPure [] -> MayRec (Procq.Symbol.list1 (Procq.Symbol.nterm Constr.binder))
 | TTClosedBinderListPure tkl -> MayRec (Procq.Symbol.list1sep (Procq.Symbol.nterm Constr.binder) (Procq.Symbol.tokens tkl))
 | TTClosedBinderListOther (typ,[]) ->
-  let MayRec s = symbol_of_entry assoc from typ in
+  let MayRec s = symbol_of_entry from typ in
   MayRec (Procq.Symbol.list1 s)
 | TTClosedBinderListOther (typ,tkl) ->
-  let MayRec s = symbol_of_entry assoc from typ in
+  let MayRec s = symbol_of_entry from typ in
   MayRec (Procq.Symbol.list1sep s (Procq.Symbol.tokens tkl))
 | TTIdent -> MayRec (Procq.Symbol.nterm Prim.identref)
 | TTName -> MayRec (Procq.Symbol.nterm Prim.name)
@@ -486,7 +477,7 @@ let rec ty_erase : type s a r. (s, a, r) ty_rule -> (s, a, r) mayrec_rule = func
 type ('self, 'r) any_ty_rule =
 | AnyTyRule : ('self, 'act, Loc.t -> 'r) ty_rule -> ('self, 'r) any_ty_rule
 
-let make_ty_rule assoc from forpat prods =
+let make_ty_rule from forpat prods =
   let rec make_ty_rule = function
   | [] -> AnyTyRule TyStop
   | GramConstrTerminal (TPattern tk) :: rem ->
@@ -495,7 +486,7 @@ let make_ty_rule assoc from forpat prods =
   | GramConstrNonTerminal e :: rem ->
     let AnyTyRule r = make_ty_rule rem in
     let TTAny e = interp_entry forpat e in
-    let s = symbol_of_entry assoc from e in
+    let s = symbol_of_entry from e in
     AnyTyRule (TyNext (r, TyNonTerm (forpat, e, s)))
   | GramConstrListMark (n, b, p) :: rem ->
     let AnyTyRule r = make_ty_rule rem in
@@ -521,12 +512,12 @@ let different_levels (custom,opt_level) (custom',string_level) =
   | None -> true
   | Some level -> not (notation_entry_eq custom custom' && Int.equal level string_level)
 
-let rec pure_sublevels' assoc from forpat level = function
+let rec pure_sublevels' from forpat level = function
 | [] -> []
 | GramConstrNonTerminal e :: rem ->
-   let rem = pure_sublevels' assoc from forpat level rem in
+   let rem = pure_sublevels' from forpat level rem in
    let push where p rem =
-     let MayRec sym = symbol_of_target where p assoc from forpat in
+     let MayRec sym = symbol_of_target where p from forpat in
      match Procq.level_of_nonterm sym with
      | None -> rem
      | Some i ->
@@ -539,7 +530,7 @@ let rec pure_sublevels' assoc from forpat level = function
    | ETProdPattern i -> push InConstrEntry (NumLevel i,InternalProd) rem
    | ETProdConstr (s,p) -> push s p rem
    | _ -> rem)
-| (GramConstrTerminal _ | GramConstrListMark _) :: rem -> pure_sublevels' assoc from forpat level rem
+| (GramConstrTerminal _ | GramConstrListMark _) :: rem -> pure_sublevels' from forpat level rem
 
 let make_act : type r. r target -> _ -> r gen_eval = function
 | ForConstr -> fun notation loc env ->
@@ -549,7 +540,6 @@ let make_act : type r. r target -> _ -> r gen_eval = function
 
 let extend_constr (type r) state (forpat:r target) ng =
   let {notation_entry = custom; notation_level = _} as fromlev,_ = ng.notgram_level in
-  let assoc = ng.notgram_assoc in
   let entry = interp_constr_entry_key fromlev.notation_entry forpat in
   let level = fromlev.notation_level in
   let hack = match forpat with
@@ -557,10 +547,9 @@ let extend_constr (type r) state (forpat:r target) ng =
     | ForPattern -> false
   in
   let level = if hack then 10 else level in
-  let assoc = if hack then None else assoc in
   let fold (accu, state) pt =
-    let AnyTyRule r = make_ty_rule assoc fromlev forpat pt in
-    let pure_sublevels = pure_sublevels' assoc fromlev forpat (Some level) pt in
+    let AnyTyRule r = make_ty_rule fromlev forpat pt in
+    let pure_sublevels = pure_sublevels' fromlev forpat (Some level) pt in
     let isforpat = target_to_bool forpat in
     let needed_levels, state = register_empty_levels state isforpat pure_sublevels in
     let (pos,p4assoc,name), state = find_position state custom isforpat assoc (Some level) in
