@@ -115,7 +115,7 @@ module type S = sig
   end
 
   type 'a single_extend_statement =
-    string option * Gramext.g_assoc option * 'a Production.t list
+    string option * 'a Production.t list
 
   type 'a extend_statement =
   | Reuse of string option * 'a Production.t list
@@ -678,7 +678,7 @@ let rec change_to_self : type s trec a r. s ty_entry -> (s, trec, a, r) ty_rule 
   MayRecRule (TNext (MayRec2, r, t))
 
 type 'a single_extend_statement =
-  string option * Gramext.g_assoc option * 'a ty_production list
+  string option * 'a ty_production list
 
 type 'a extend_statement =
 | Reuse of string option * 'a ty_production list
@@ -727,7 +727,7 @@ let add_extend_kws add_kw lstate ext =
   in
   match ext with
   | Reuse (_, ps) -> add_ps lstate ps
-  | Fresh (_, ps) -> List.fold_left (fun lstate (_, _, ps) -> add_ps lstate ps) lstate ps
+  | Fresh (_, ps) -> List.fold_left (fun lstate (_, ps) -> add_ps lstate ps) lstate ps
 
 let add_prod entry lev (TProd (symbols, action)) =
   let MayRecRule symbols = change_to_self entry symbols in
@@ -750,7 +750,7 @@ let levels_of_rules entry edata st =
     levs1 @ [lev] @ levs2
   | Fresh (position, rules) ->
     let (levs1, levs2) = get_position entry position elev in
-    let fold levs (lname, assoc, prods) =
+    let fold levs (lname, prods) =
       let lev = empty_lev lname in
       let lev = List.fold_left (fun lev prod -> add_prod entry lev prod) lev prods in
       lev :: levs
