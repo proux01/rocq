@@ -235,7 +235,6 @@ type ('self, _, _, 'r) ty_rule =
 | TNext : ('trr, 'trs, 'tr) ty_and_rec * ('self, 'trr, 'a, 'r) ty_rule * ('self, 'trs, 'b) ty_symbol -> ('self, 'tr, 'b -> 'a, 'r) ty_rule
 
 type ('trecs, 'trecn, 'trecp, 'a) ty_rec_level = {
-  assoc : g_assoc;
   lname : string option;
   lsuffix_self : ('a, 'trecs, 'a -> Loc.t -> 'a) ty_tree;
   lsuffix_next : ('a, 'trecn, 'a -> Loc.t -> 'a) ty_tree;
@@ -609,14 +608,9 @@ let insert_level (type s tr p k) entry_name (symbols : (s, tr, p) ty_symbols) (p
       let MayRecTree lprefix = insert_tree entry_name symbols pf action slev.lprefix in
       Level {slev with lprefix}
 
-let empty_lev lname assoc =
-  let assoc =
-    match assoc with
-      Some a -> a
-    | None -> LeftA
-  in
+let empty_lev lname =
   Level
-  {assoc = assoc; lname = lname;
+  {lname = lname;
    lsuffix_self = DeadEnd; lsuffix_next = DeadEnd; lprefix = DeadEnd}
 
 let err_no_level lev e =
@@ -757,7 +751,7 @@ let levels_of_rules entry edata st =
   | Fresh (position, rules) ->
     let (levs1, levs2) = get_position entry position elev in
     let fold levs (lname, assoc, prods) =
-      let lev = empty_lev lname assoc in
+      let lev = empty_lev lname in
       let lev = List.fold_left (fun lev prod -> add_prod entry lev prod) lev prods in
       lev :: levs
     in
@@ -890,14 +884,8 @@ let print_levels ~flatten kwstate ppf elev =
        let rules = ex_level ~flatten lev in
        fprintf ppf "@[<hov 2>";
        begin match lev.lname with
-           Some n -> fprintf ppf "%a@;<1 2>" print_str n
+           Some n -> fprintf ppf "%a" print_str n
          | None -> ()
-       end;
-       begin match lev.assoc with
-           BothA -> fprintf ppf "BOTHA"
-         | LeftA -> fprintf ppf "LEFTA"
-         | RightA -> fprintf ppf "RIGHTA"
-         | NonA -> fprintf ppf "NONA"
        end;
        fprintf ppf "@]@;<1 2>";
        print_level ~flatten kwstate ppf pp_force_newline rules)
