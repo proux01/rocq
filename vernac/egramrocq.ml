@@ -25,28 +25,28 @@ open Globnames
 
 let constr_level = string_of_int
 
-type one_level_info = int * Gramlib.Gramext.g_assoc * bool
+type one_level_info = int * bool
 type entry_level_info = one_level_info list
 
 let default_constr_levels : entry_level_info =
-  [200,Gramlib.Gramext.RightA,true;
-   100,Gramlib.Gramext.RightA,false;
-   99,Gramlib.Gramext.RightA,true;
-   90,Gramlib.Gramext.RightA,true;
-   10,Gramlib.Gramext.LeftA,false;
-   9,Gramlib.Gramext.RightA,false;
-   8,Gramlib.Gramext.RightA,true;
-   1,Gramlib.Gramext.LeftA,false;
-   0,Gramlib.Gramext.RightA,false]
+  [200,true;
+   100,false;
+   99,true;
+   90,true;
+   10,false;
+   9,false;
+   8,true;
+   1,false;
+   0,false]
 
 let default_pattern_levels : entry_level_info =
-  [200,Gramlib.Gramext.RightA,true;
-   100,Gramlib.Gramext.RightA,false;
-   99,Gramlib.Gramext.RightA,true;
-   90,Gramlib.Gramext.RightA,true;
-   10,Gramlib.Gramext.LeftA,false;
-   1,Gramlib.Gramext.LeftA,false;
-   0,Gramlib.Gramext.RightA,false]
+  [200,true;
+   100,false;
+   99,true;
+   90,true;
+   10,false;
+   1,false;
+   0,false]
 
 module ConstrEntryOrd = struct
   type t = notation_entry
@@ -67,74 +67,37 @@ let find_levels levels entry =
 let save_levels levels custom lev =
   ConstrEntryMap.add custom lev levels
 
-(* At a same level, LeftA takes precedence over RightA and NoneA *)
-(* In case, several associativity exists for a level, we make two levels, *)
-(* first LeftA, then RightA and NoneA together *)
-
-let admissible_assoc = function
-  | Gramlib.Gramext.LeftA, Some (Gramlib.Gramext.RightA | Gramlib.Gramext.NonA) -> false
-  | Gramlib.Gramext.RightA, Some Gramlib.Gramext.LeftA -> false
-  | Gramlib.Gramext.BothA, _ | _, Some Gramlib.Gramext.BothA -> assert false
-  | _ -> true
-
-let create_assoc = function
-  | None -> Gramlib.Gramext.RightA
-  | Some a -> a
-
-exception NotationLevelMismatch
-  of entry_level * Gramlib.Gramext.g_assoc * Gramlib.Gramext.g_assoc
-
-let () = CErrors.register_handler (function
-  | NotationLevelMismatch (p, current, expected) ->
-      Some Pp.(str "Level " ++ int p ++ str " is already declared to have " ++
-        Gramlib.Gramext.pr_assoc current ++
-        str " while it is now expected to have " ++
-        Gramlib.Gramext.pr_assoc expected ++ str ".")
-  | _ -> None)
-
-let error_level_assoc p current expected =
-  raise @@ NotationLevelMismatch (p, current, expected)
-
 type position = NewFirst | NewAfter of int | ReuseFirst | ReuseLevel of int
 
 let create_pos = function
   | None -> NewFirst
   | Some lev -> NewAfter lev
 
-let find_position_gen current ensure assoc lev =
+let find_position_gen current ensure lev =
   match lev with
   | None ->
-    current, (ReuseFirst, None, None)
+    current, (ReuseFirst, None)
   | Some n ->
     let rec add_level previous = function
-      | (p,_,_ as pa)::l when p > n ->
+      | (p,_ as pa)::l when p > n ->
         let updated, res = add_level (Some p) l in
         pa :: updated, res
-      | (p,a,empty)::l when Int.equal p n ->
+      | (p,empty)::l when Int.equal p n ->
         if empty then
-          (* XXX we ignore preexisting associativity for empty levels, is that what we want? *)
-          let a' = create_assoc assoc in
-          let updated = (p,a',false)::l in
-          updated, (ReuseLevel n, None, None)
-        else if admissible_assoc (a,assoc) then
-          raise_notrace Exit
+          let updated = (p,false)::l in
+          updated, (ReuseLevel n, None)
         else
-          error_level_assoc p a (Option.get assoc)
+          raise_notrace Exit
       | l ->
-        let assoc = create_assoc assoc in
-        let updated = (n,assoc,ensure)::l in
-        updated, (create_pos previous, Some assoc, Some (constr_level n))
+        let updated = (n,ensure)::l in
+        updated, (create_pos previous, Some (constr_level n))
     in
     try add_level None current
     with
     (* Nothing has changed *)
       Exit ->
-      (* Just inherit the existing associativity and name (None) *)
-      current, (ReuseLevel n, None, None)
-
-let rec list_mem_assoc_triple x = function
-  | [] -> false
-  | (a,b,c) :: l -> Int.equal a x || list_mem_assoc_triple x l
+      (* Just inherit the existing name (None) *)
+      current, (ReuseLevel n, None)
 
 let register_empty_levels accu forpat levels =
   let rec filter accu = function
@@ -143,8 +106,8 @@ let register_empty_levels accu forpat levels =
     let rem, accu = filter accu rem in
     let accu, (clev, plev) = find_levels accu where in
     let levels = if forpat then plev else clev in
-    if not (list_mem_assoc_triple n levels) then
-      let nlev, ans = find_position_gen levels true None (Some n) in
+    if not (List.mem_assoc n levels) then
+      let nlev, ans = find_position_gen levels true (Some n) in
       let nlev = if forpat then (clev, nlev) else (nlev, plev) in
       (where, ans) :: rem, save_levels accu where nlev
     else rem, accu
@@ -152,10 +115,10 @@ let register_empty_levels accu forpat levels =
   let (l,accu) = filter accu levels in
   List.rev l, accu
 
-let find_position accu custom forpat assoc level =
+let find_position accu custom forpat level =
   let accu, (clev, plev) = find_levels accu custom in
   let levels = if forpat then plev else clev in
-  let nlev, ans = find_position_gen levels false assoc level in
+  let nlev, ans = find_position_gen levels false level in
   let nlev = if forpat then (clev, nlev) else (nlev, plev) in
   (ans, save_levels accu custom nlev)
 
@@ -498,7 +461,7 @@ let target_to_bool : type r. r target -> bool = function
 | ForConstr -> false
 | ForPattern -> true
 
-let prepare_empty_levels forpat (where,(pos,p4assoc,name)) =
+let prepare_empty_levels forpat (where,(pos,name)) =
   let empty = match pos with
   | ReuseFirst -> Procq.Reuse (None, [])
   | ReuseLevel n -> Procq.Reuse (Some (constr_level n), [])
@@ -552,7 +515,7 @@ let extend_constr (type r) state (forpat:r target) ng =
     let pure_sublevels = pure_sublevels' fromlev forpat (Some level) pt in
     let isforpat = target_to_bool forpat in
     let needed_levels, state = register_empty_levels state isforpat pure_sublevels in
-    let (pos,p4assoc,name), state = find_position state custom isforpat assoc (Some level) in
+    let (pos,name), state = find_position state custom isforpat (Some level) in
     let empty_rules = List.map (prepare_empty_levels forpat) needed_levels in
     let act = ty_eval r (make_act forpat ng.notgram_notation) [] in
     let rule =
